@@ -36,7 +36,6 @@ import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.io.IOException;
-import java.net.URI;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,10 +51,6 @@ import javax.swing.SwingConstants;
 import javax.swing.table.TableCellRenderer;
 
 import org.apache.http.client.ClientProtocolException;
-import org.apache.http.client.HttpClient;
-import org.apache.http.client.methods.HttpPost;
-import org.apache.http.entity.StringEntity;
-import org.apache.http.impl.client.HttpClients;
 import org.cytoscape.cyndex2.internal.CyActivator;
 import org.cytoscape.cyndex2.internal.CyServiceModule;
 import org.cytoscape.cyndex2.internal.rest.parameter.LoadParameters;
@@ -64,6 +59,8 @@ import org.cytoscape.cyndex2.internal.util.CxPreferences;
 import org.cytoscape.cyndex2.internal.util.ErrorMessage;
 import org.cytoscape.cyndex2.internal.util.IconUtil;
 import org.cytoscape.cyndex2.internal.util.Server;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.cytoscape.cyndex2.internal.util.ServerManager;
 import org.cytoscape.util.swing.IconManager;
 import org.cytoscape.util.swing.TextIcon;
@@ -72,7 +69,7 @@ import org.ndexbio.model.object.network.NetworkSummary;
 import org.ndexbio.model.object.network.VisibilityType;
 import org.ndexbio.rest.client.NdexRestClientModelAccessLayer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import org.cytoscape.cyndex2.internal.rest.NdexImportRequest;
 
 /**
  *
@@ -86,6 +83,8 @@ public class FindNetworksDialog extends javax.swing.JDialog implements PropertyC
 	*/
 	private static final long serialVersionUID = 1L;
 	private List<NetworkSummary> networkSummaries;
+
+	private static final int SEARCH_MAX_RESULTS = 200;
 
 	static final Font font = IconUtil.getAppFont(32f);
 	static final int ICON_SIZE = 32;
@@ -110,8 +109,10 @@ public class FindNetworksDialog extends javax.swing.JDialog implements PropertyC
 		if (loadDialog != null && loadDialog.isVisible()) {
 			loadDialog.setVisible(false);
 		}
-		loadDialog = new FindNetworksDialog(null, loadParameters);
+		// Owned by the Cytoscape window, not merely positioned over it: setLocationRelativeTo is geometry,
+		// so a null owner leaves this dialog with no stacking relationship to the app and free to fall behind it.
 		final JFrame parentFrame = CyServiceModule.INSTANCE.getSwingApplication().getJFrame();
+		loadDialog = new FindNetworksDialog(parentFrame, loadParameters);
 		loadDialog.setLocationRelativeTo(parentFrame);
 		loadDialog.setVisible(true);
 	}
@@ -152,69 +153,65 @@ public class FindNetworksDialog extends javax.swing.JDialog implements PropertyC
 		}
 
 		if (importNetwork) {
-			ModalProgressHelper.runWorker(this, "Loading Network", () -> {
-				final Server selectedServer = ServerManager.INSTANCE.getServer();
+			// The worker reports back rather than showing anything itself: it runs on a background thread
+			// while the modal progress dialog holds the EDT, so a dialog raised from in there would be
+			// off-EDT Swing access stacked under a modal that is still up. Report once we are back here.
+			final NdexImportRequest.Outcome outcome = ModalProgressHelper.runWorker(this, "Loading Network",
+					() -> importCurrentSelection(networkSummary, createView));
 
-				boolean success;
-				try {
-					final NdexRestClientModelAccessLayer mal = selectedServer.getModelAccessLayer();
-					success = selectedServer.check(mal);
-				} catch (IOException | NdexException e1) {
-					e1.printStackTrace();
-					success = false;
-				}
-				if (success) {
-					// The network to copy from.
-//                        NetworkSummary networkSummary = NetworkManager.INSTANCE.getSelectedNetworkSummary();
-					UUID uuid = networkSummary.getExternalId();
-					// System.out.println("NetworkSummary external ID: " + (uuid == null ? null :
-					// uuid.toString()));
-					try {
-						// ProvenanceEntity provenance = mal.getNetworkProvenance(id.toString());
-
-						String REST_URI = "http://localhost:" + CyActivator.getCyRESTPort() + "/cyndex2/v1/networks";
-						HttpClient httpClient = HttpClients.createDefault();
-						final URI uri = URI.create(REST_URI);
-						final HttpPost post = new HttpPost(uri.toString());
-						post.setHeader("Content-type", "application/json");
-
-						NDExImportParameters importParameters = new NDExImportParameters(uuid.toString(),
-								selectedServer.getUsername(), selectedServer.getPassword(), selectedServer.getUrl(),
-								null, null, createView);
-						ObjectMapper objectMapper = new ObjectMapper();
-
-						post.setEntity(new StringEntity(objectMapper.writeValueAsString(importParameters)));
-
-						httpClient.execute(post);
-
-					}
-
-					/*
-					 * catch (IOException ex) { JOptionPane.showMessageDialog(me,
-					 * ErrorMessage.failedToParseJson, "Error", JOptionPane.ERROR_MESSAGE); return
-					 * -1; }
-					 */
-					catch (RuntimeException ex2) {
-						JOptionPane.showMessageDialog(null,
-								"This network can't be imported to cytoscape. Cause: " + ex2.getMessage(), "Error",
-								JOptionPane.ERROR_MESSAGE);
-						ex2.printStackTrace();
-						return -1;
-					} catch (ClientProtocolException e) {
-						// TODO Auto-generated catch block
-						e.printStackTrace();
-					} catch (IOException e) {
-						// TODO Auto-generated catch block
-						e.printStackTrace();
-					}
-				} else {
-					JOptionPane.showMessageDialog(null, ErrorMessage.failedServerCommunication, "Error",
-							JOptionPane.ERROR_MESSAGE);
-					return -1;
-				}
-				return 1;
-			});
+			if (outcome == null) {
+				showError(ErrorMessage.failedServerCommunication);
+			} else if (!outcome.succeeded()) {
+				showError(outcome.getMessage());
+			}
 		}
+	}
+
+	/** Runs on the worker thread: no Swing here, only a description of what happened. */
+	private NdexImportRequest.Outcome importCurrentSelection(final NetworkSummary networkSummary,
+			final boolean createView) {
+		final Server selectedServer = ServerManager.INSTANCE.getServer();
+
+		try {
+			final NdexRestClientModelAccessLayer mal = selectedServer.getModelAccessLayer();
+			if (!selectedServer.check(mal)) {
+				return NdexImportRequest.Outcome.failed(ErrorMessage.failedServerCommunication);
+			}
+		} catch (IOException | NdexException e1) {
+			Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING, "Server check failed", e1);
+			return NdexImportRequest.Outcome.failed(ErrorMessage.failedServerCommunication);
+		}
+
+		final UUID uuid = networkSummary.getExternalId();
+		final NDExImportParameters importParameters = new NDExImportParameters(uuid.toString(),
+				selectedServer.getUsername(), selectedServer.getPassword(), selectedServer.getUrl(),
+				null, null, createView);
+
+		final String endpoint = "http://localhost:" + CyActivator.getCyRESTPort() + "/cyndex2/v1/networks";
+		try {
+			final NdexImportRequest.Outcome outcome = new NdexImportRequest().send(endpoint, importParameters);
+			if (!outcome.succeeded()) {
+				Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING,
+						"Network import failed: " + outcome.getMessage());
+			}
+			return outcome;
+		} catch (RuntimeException ex2) {
+			Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING, "Network import failed", ex2);
+			return NdexImportRequest.Outcome.failed(
+					"This network can't be imported to cytoscape. Cause: " + ex2.getMessage());
+		}
+	}
+
+	/**
+	 * Parented to this dialog, never to null: JOptionPane makes the message a child window of the parent's
+	 * window, so it is drawn above this dialog and travels with it. A null parent binds it to Swing's shared
+	 * hidden frame instead, which has no stacking relationship to anything on screen and can leave the
+	 * message behind the windows it is about.
+	 */
+	private void showError(final String message) {
+		JOptionPane.showMessageDialog(this,
+				message == null ? ErrorMessage.failedServerCommunication : message,
+				"Error", JOptionPane.ERROR_MESSAGE);
 	}
 
 	public void setFocusOnDone() {
@@ -224,21 +221,20 @@ public class FindNetworksDialog extends javax.swing.JDialog implements PropertyC
 
 	private void prepComponents() {
 		this.getRootPane().setDefaultButton(search);
-		
+
 		searchField.setText(loadParameters.searchTerm);
 		setSearchEnabled(!loadParameters.userNetworksOnly);
-		
+
 		final Server selectedServer = ServerManager.INSTANCE.getServer();
 		NdexRestClientModelAccessLayer mal;
+		String pendingError = null;
+
 		try {
 			mal = selectedServer.getModelAccessLayer();
 		} catch (IOException | NdexException e) {
 			mal = null;
-			e.printStackTrace();
-			JOptionPane.showMessageDialog(this,
-					ErrorMessage.failedServerCommunication + "\n\nError Message: " + e.getMessage(), "Error",
-					JOptionPane.ERROR_MESSAGE);
-
+			Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING, "Failed to get model access layer", e);
+			pendingError = ErrorMessage.failedServerCommunication + "\n\nError Message: " + e.getMessage();
 		}
 		if (selectedServer.getUsername() != null && !selectedServer.getUsername().isEmpty()) {
 			administeredByMe.setVisible(true);
@@ -248,12 +244,9 @@ public class FindNetworksDialog extends javax.swing.JDialog implements PropertyC
 					selectedServer.check(mal);
 					administeredByMe.setVisible(true);
 				} catch (IOException e) {
-					e.printStackTrace();
-					JOptionPane.showMessageDialog(this,
-							ErrorMessage.failedServerCommunication + "\n\nError Message: " + e.getMessage(), "Error",
-							JOptionPane.ERROR_MESSAGE);
-
-					// return;
+					Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING, "Server check failed", e);
+					if (pendingError == null)
+						pendingError = ErrorMessage.failedServerCommunication + "\n\nError Message: " + e.getMessage();
 				}
 			} else {
 				administeredByMe.setVisible(false);
@@ -267,33 +260,37 @@ public class FindNetworksDialog extends javax.swing.JDialog implements PropertyC
 						networkSummaries = mal != null ? mal.getMyNetworks() : List.of();
 					} else {
 						networkSummaries = mal != null
-								? mal.findNetworks(loadParameters.searchTerm, null, null, true, 0, 400).getNetworks()
+								? mal.findNetworks(loadParameters.searchTerm, null, null, true, 0, SEARCH_MAX_RESULTS).getNetworks()
 								: List.of();
 					}
 				} catch (IOException | NdexException ex) {
-					ex.printStackTrace();
-					JOptionPane.showMessageDialog(this,
-							ErrorMessage.failedServerCommunication + "\n\nError Message: " + ex.getMessage(), "Error",
-							JOptionPane.ERROR_MESSAGE);
+					Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING, "Failed to fetch networks", ex);
+					if (pendingError == null)
+						pendingError = ErrorMessage.failedServerCommunication + "\n\nError Message: " + ex.getMessage();
 					networkSummaries = List.of();
-					// this.setVisible(false);
-					// return;
 				}
-
 			} else {
-				JOptionPane.showMessageDialog(this, ErrorMessage.failedServerCommunication, "Error",
-						JOptionPane.ERROR_MESSAGE);
+				if (pendingError == null)
+					pendingError = ErrorMessage.failedServerCommunication;
 				networkSummaries = List.of();
 			}
 		} catch (HeadlessException | IOException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-			JOptionPane.showMessageDialog(this,
-					ErrorMessage.failedServerCommunication + "\n\nError Message: " + e.getMessage(), "Error",
-					JOptionPane.ERROR_MESSAGE);
+			Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING, "prepComponents failed", e);
+			if (pendingError == null)
+				pendingError = ErrorMessage.failedServerCommunication + "\n\nError Message: " + e.getMessage();
 			networkSummaries = List.of();
 		}
+
 		showSearchResults();
+
+		if (pendingError != null) {
+			final String msg = pendingError;
+			javax.swing.SwingUtilities.invokeLater(() -> {
+				if (FindNetworksDialog.this.isDisplayable())
+					JOptionPane.showMessageDialog(FindNetworksDialog.this, msg, "Error",
+							JOptionPane.ERROR_MESSAGE);
+			});
+		}
 	}
 
 	private JTable getResultsTable() {
@@ -312,7 +309,7 @@ public class FindNetworksDialog extends javax.swing.JDialog implements PropertyC
 										: "<html>" + networkSummary.getDescription() + "</html>";
 								jcomp.setToolTipText(toolTip);
 							} catch (Exception e) {
-								System.out.println("Ignored table renderer error while making tool tip");
+								// ignored — tooltip is best-effort
 							}
 						}
 					}
@@ -486,27 +483,37 @@ public class FindNetworksDialog extends javax.swing.JDialog implements PropertyC
 			NdexRestClientModelAccessLayer mal = selectedServer.getModelAccessLayer();
 
 			if (selectedServer.check(mal)) {
-
 				try {
 					networkSummaries = mal.getMyNetworks();
-					showSearchResults();
+					javax.swing.SwingUtilities.invokeLater(this::showSearchResults);
 				} catch (IOException | NdexException ex) {
-					ex.printStackTrace();
-					JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+					networkSummaries = List.of();
+					javax.swing.SwingUtilities.invokeLater(() -> {
+						showSearchResults();
+						JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+					});
 					return;
 				}
-
 			} else {
-				JOptionPane.showMessageDialog(this, ErrorMessage.failedServerCommunication, "ErrorY",
-						JOptionPane.ERROR_MESSAGE);
-
+				networkSummaries = List.of();
+				javax.swing.SwingUtilities.invokeLater(() -> {
+					showSearchResults();
+					JOptionPane.showMessageDialog(this, ErrorMessage.failedServerCommunication, "Error",
+							JOptionPane.ERROR_MESSAGE);
+				});
 			}
 		} catch (HeadlessException | IOException | NdexException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-			JOptionPane.showMessageDialog(this, ErrorMessage.failedServerCommunication, "ErrorY",
-					JOptionPane.ERROR_MESSAGE);
-
+			Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING, "getMyNetworks failed", e);
+			networkSummaries = List.of();
+			javax.swing.SwingUtilities.invokeLater(() -> {
+				showSearchResults();
+				JOptionPane.showMessageDialog(this, ErrorMessage.failedServerCommunication, "Error",
+						JOptionPane.ERROR_MESSAGE);
+			});
+		} catch (Exception e) {
+			Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING, "getMyNetworks unexpected exception", e);
+			networkSummaries = List.of();
+			javax.swing.SwingUtilities.invokeLater(this::showSearchResults);
 		}
 	}
 
@@ -529,25 +536,38 @@ public class FindNetworksDialog extends javax.swing.JDialog implements PropertyC
 				try {
 					if (administeredByMe.isSelected()) {
 						networkSummaries = mal.getMyNetworks();
-					} else
-						networkSummaries = mal.findNetworks(searchText, null, null, true, 0, 10000).getNetworks();
+					} else {
+						networkSummaries = mal.findNetworks(searchText, null, null, true, 0, SEARCH_MAX_RESULTS).getNetworks();
+					}
 				} catch (IOException | NdexException ex) {
-					ex.printStackTrace();
-					JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+					networkSummaries = List.of();
+					javax.swing.SwingUtilities.invokeLater(() -> {
+						showSearchResults();
+						JOptionPane.showMessageDialog(this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+					});
 					return;
 				}
-				showSearchResults();
+				javax.swing.SwingUtilities.invokeLater(this::showSearchResults);
 			} else {
-				JOptionPane.showMessageDialog(this, ErrorMessage.failedServerCommunication, "ErrorY",
-						JOptionPane.ERROR_MESSAGE);
-
+				networkSummaries = List.of();
+				javax.swing.SwingUtilities.invokeLater(() -> {
+					showSearchResults();
+					JOptionPane.showMessageDialog(this, ErrorMessage.failedServerCommunication, "Error",
+							JOptionPane.ERROR_MESSAGE);
+				});
 			}
 		} catch (HeadlessException | IOException | NdexException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-			JOptionPane.showMessageDialog(this, ErrorMessage.failedServerCommunication, "ErrorY",
-					JOptionPane.ERROR_MESSAGE);
-
+			Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING, "search failed", e);
+			networkSummaries = List.of();
+			javax.swing.SwingUtilities.invokeLater(() -> {
+				showSearchResults();
+				JOptionPane.showMessageDialog(this, ErrorMessage.failedServerCommunication, "Error",
+						JOptionPane.ERROR_MESSAGE);
+			});
+		} catch (Exception e) {
+			Logger.getLogger(FindNetworksDialog.class.getName()).log(Level.WARNING, "search unexpected exception", e);
+			networkSummaries = List.of();
+			javax.swing.SwingUtilities.invokeLater(this::showSearchResults);
 		}
 	}
 

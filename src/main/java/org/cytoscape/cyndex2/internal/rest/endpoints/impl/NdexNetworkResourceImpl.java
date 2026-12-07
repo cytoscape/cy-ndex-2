@@ -17,7 +17,6 @@ import jakarta.ws.rs.core.Response.Status;
 import org.cytoscape.application.CyApplicationManager;
 import org.cytoscape.ci.CIWrapping;
 import org.cytoscape.ci.model.CIError;
-import org.cytoscape.cyndex2.internal.CxTaskFactoryManager;
 import org.cytoscape.cyndex2.internal.CyServiceModule;
 import org.cytoscape.cyndex2.internal.rest.NdexClient;
 import org.cytoscape.cyndex2.internal.rest.SimpleNetworkSummary;
@@ -36,9 +35,9 @@ import org.cytoscape.cyndex2.internal.util.NDExNetworkManager;
 import org.cytoscape.cyndex2.internal.util.Server;
 import org.cytoscape.cyndex2.internal.util.ServerManager;
 import org.cytoscape.cyndex2.internal.util.UpdateUtil;
-import org.cytoscape.cyndex2.internal.util.UserAgentUtil;
 import org.cytoscape.io.read.AbstractCyNetworkReader;
-import org.cytoscape.io.read.InputStreamTaskFactory;
+import org.cytoscape.io.read.CyNetworkReader;
+import org.cytoscape.io.read.CyNetworkReaderManager;
 import org.cytoscape.model.CyColumn;
 import org.cytoscape.model.CyNetwork;
 import org.cytoscape.model.CyNetworkManager;
@@ -57,6 +56,9 @@ import org.ndexbio.rest.client.NdexRestClient;
 import org.ndexbio.rest.client.NdexRestClientModelAccessLayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.cytoscape.cyndex2.internal.util.NdexClients;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class NdexNetworkResourceImpl implements NdexNetworkResource {
 
@@ -70,8 +72,11 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 
 	private final ErrorBuilder errorBuilder;
 
+	private final CyNetworkReaderManager networkReaderManager;
+
 	public NdexNetworkResourceImpl(final NdexClient client, CyApplicationManager appManager,
-			CyNetworkManager networkManager, CIServiceManager ciServiceTracker) {
+			CyNetworkManager networkManager, CIServiceManager ciServiceTracker,
+			CyNetworkReaderManager networkReaderManager) {
 
 		this.client = client;
 		this.ciServiceManager = ciServiceTracker;
@@ -80,8 +85,7 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 
 		this.networkManager = networkManager;
 		this.appManager = appManager;
-
-		// this.tfManager = tfManager;
+		this.networkReaderManager = networkReaderManager;
 	}
 
 	private CyNetwork getCurrentNetwork() {
@@ -295,8 +299,7 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 		// Check UUID
 		UUID uuid;
 		try {
-			final NdexRestClient nc = new NdexRestClient(params.username, params.password, params.serverUrl,
-					UserAgentUtil.getUserAgent());
+			final NdexRestClient nc = NdexClients.create(params.username, params.password, params.serverUrl);
 			final NdexRestClientModelAccessLayer mal = new NdexRestClientModelAccessLayer(nc);
 			uuid = UpdateUtil.updateIsPossibleHelper(suid, network instanceof CyRootNetwork, nc, mal);
 		} catch (Exception e) {
@@ -349,9 +352,10 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 				try {
 					Thread.sleep(3000);
 				} catch (InterruptedException e1) {
-					e1.printStackTrace();
+					logger.warn("Retry sleep interrupted", e1);
+					Thread.currentThread().interrupt();
 				}
-				e.printStackTrace();
+				logger.warn("updateNetworkInNdex attempt failed, retrying", e);
 
 			} finally {
 				retryCount++;
@@ -377,8 +381,8 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 
 		try {
 
-			final NdexRestClient nc = new NdexRestClient(selectedServer.getUsername(), selectedServer.getPassword(),
-					selectedServer.getUrl(), UserAgentUtil.getUserAgent());
+			final NdexRestClient nc = NdexClients.create(selectedServer.getUsername(),
+					selectedServer.getPassword(), selectedServer.getUrl());
 			final NdexRestClientModelAccessLayer mal = new NdexRestClientModelAccessLayer(nc);
 
 			
@@ -387,7 +391,6 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 			serverTimestamp = ns.getModificationTime();
 
 		} catch (Exception e) {
-			e.printStackTrace();
 			throw errorBuilder.buildException(Status.INTERNAL_SERVER_ERROR, "Error validating UUID: " + e.getMessage(),
 					 ErrorType.INTERNAL);
 			
@@ -423,11 +426,16 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 	@CIWrapping
 	public CINdexBaseResponse createNetworkFromCx(final InputStream in) {
 
-		InputStreamTaskFactory taskFactory = CxTaskFactoryManager.INSTANCE.getCxReaderFactory();
-		TaskIterator iter = taskFactory.createTaskIterator(in, null);
-
-		// Get task to get SUID
-		AbstractCyNetworkReader reader = (AbstractCyNetworkReader) iter.next();
+		// The caller chooses the CX version here, so let the platform negotiate a reader from the
+		// stream's own header rather than pinning a format: both CX1 and CX2 payloads are accepted.
+		CyNetworkReader negotiated = networkReaderManager.getReader(in, "network.cx");
+		if (negotiated == null) {
+			throw errorBuilder.buildException(Status.BAD_REQUEST,
+					"Unable to read the posted stream as CX. Expected a CX1 or CX2 network document.",
+					ErrorType.INVALID_PARAMETERS);
+		}
+		AbstractCyNetworkReader reader = (AbstractCyNetworkReader) negotiated;
+		TaskIterator iter = new TaskIterator(reader);
 		reader.setRootNetworkList(new ListSingleSelection<String>());
 		iter.append(reader);
 
@@ -449,11 +457,17 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 		}
 	}
 
+	/** How long to wait for a task to finish before giving up rather than holding the request thread. */
+	private static final long TASK_TIMEOUT_MINUTES = 5;
+
 	private void execute(TaskIterator iter) {
 		DialogTaskManager tm = CyServiceModule.getService(DialogTaskManager.class);
-//		SynchronousTaskManager<?> tm = CyServiceModule.getService(SynchronousTaskManager.class);
 
-		Object lock = new Object();
+		// A latch, not wait()/notify(): the task manager runs the iterator on its own thread, so it can
+		// finish before this thread gets as far as waiting. A notify() delivered to nobody is simply lost
+		// and the wait would then never return -- the request thread hangs for good. A latch that has
+		// already counted down lets await() return immediately, so the ordering stops mattering.
+		final CountDownLatch finished = new CountDownLatch(1);
 		Runnable runner = new Runnable() {
 			@Override
 			public void run() {
@@ -466,9 +480,7 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 
 					@Override
 					public void allFinished(FinishStatus finishStatus) {
-						synchronized (lock) {
-							lock.notify();
-						}
+						finished.countDown();
 					}
 				});
 			}
@@ -476,11 +488,15 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 
 		try {
 			SwingUtilities.invokeAndWait(runner);
-			synchronized (lock) {
-				lock.wait();
+			// Bounded: a task that never reports back must not pin this thread for the life of the process.
+			if (!finished.await(TASK_TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+				logger.warn("Task did not report completion within " + TASK_TIMEOUT_MINUTES + " minutes");
 			}
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			logger.warn("Interrupted while waiting for task to finish", e);
 		} catch (Exception e) {
-			e.printStackTrace();
+			logger.warn("invokeAndWait failed", e);
 		}
 	}
 

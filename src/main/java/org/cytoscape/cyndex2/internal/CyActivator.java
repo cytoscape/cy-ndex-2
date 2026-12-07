@@ -18,7 +18,9 @@ import org.cytoscape.application.CyApplicationConfiguration;
 import org.cytoscape.application.CyApplicationManager;
 import org.cytoscape.application.swing.CyAction;
 import org.cytoscape.application.swing.CySwingApplication;
+import org.cytoscape.cyndex2.internal.rest.NdexAdminStatusService;
 import org.cytoscape.cyndex2.internal.rest.NdexClient;
+import org.cytoscape.cyndex2.internal.rest.NdexV3AdminStatus;
 import org.cytoscape.cyndex2.internal.rest.endpoints.NdexBaseResource;
 import org.cytoscape.cyndex2.internal.rest.endpoints.NdexNetworkResource;
 import org.cytoscape.cyndex2.internal.rest.endpoints.NdexStatusResource;
@@ -27,6 +29,14 @@ import org.cytoscape.cyndex2.internal.rest.endpoints.impl.NdexNetworkResourceImp
 import org.cytoscape.cyndex2.internal.rest.endpoints.impl.NdexStatusResourceImpl;
 import org.cytoscape.cyndex2.internal.rest.errors.ErrorBuilder;
 import org.cytoscape.cyndex2.internal.task.OpenBrowseTaskFactory;
+import org.cytoscape.cyndex2.internal.task.command.NDExDownloadNetworkCommandTaskFactory;
+import org.cytoscape.cyndex2.internal.task.command.NDExListProfilesCommandTaskFactory;
+import org.cytoscape.cyndex2.internal.task.command.NDExSearchNetworksCommandTaskFactory;
+import org.cytoscape.cyndex2.internal.task.command.NDExCreateNetworkCommandTaskFactory;
+import org.cytoscape.cyndex2.internal.task.command.NDExUpdateNetworkCommandTaskFactory;
+import org.cytoscape.cyndex2.internal.task.command.NdexCommandProperties;
+import org.cytoscape.cyndex2.internal.util.NdexProfileResolver;
+import org.cytoscape.cyndex2.internal.util.NdexServerCapabilities;
 import org.cytoscape.cyndex2.internal.task.OpenSaveCollectionTaskFactory;
 import org.cytoscape.cyndex2.internal.task.OpenSaveTaskFactory;
 import org.cytoscape.cyndex2.internal.ui.ImportUserNetworkFromNDExTaskFactory;
@@ -37,6 +47,7 @@ import org.cytoscape.cyndex2.internal.util.CIServiceManager;
 import org.cytoscape.cyndex2.internal.util.ExternalAppManager;
 import org.cytoscape.cyndex2.internal.util.IconUtil;
 import org.cytoscape.cyndex2.internal.util.StringResources;
+import org.cytoscape.io.read.CyNetworkReaderManager;
 import org.cytoscape.io.read.InputStreamTaskFactory;
 import org.cytoscape.io.write.CyNetworkViewWriterFactory;
 import org.cytoscape.model.CyNetworkManager;
@@ -125,6 +136,8 @@ public class CyActivator extends AbstractCyActivator {
 		// Import dependencies
 		final CyServiceRegistrar serviceRegistrar = getService(bc, CyServiceRegistrar.class);
 		CyServiceModule.setServiceRegistrar(serviceRegistrar);
+		NdexAdminStatusService adminStatusSvc = url -> NdexV3AdminStatus.fetch(url, null);
+		CyServiceModule.setAdminStatusService(adminStatusSvc);
 		final CyApplicationConfiguration config = getService(bc, CyApplicationConfiguration.class);
 		final CyApplicationManager appManager = getService(bc, CyApplicationManager.class);
 		final CySwingApplication swingApplication = getService(bc, CySwingApplication.class);
@@ -147,6 +160,7 @@ public class CyActivator extends AbstractCyActivator {
 
 		// Create subdirectories in config dir for jxbrowser
 		final CyNetworkManager netmgr = getService(bc, CyNetworkManager.class);
+		final CyNetworkReaderManager networkReaderManager = getService(bc, CyNetworkReaderManager.class);
 		//File jxBrowserDir = new File(config.getConfigurationDirectoryLocation(), "jxbrowser");
 		//jxBrowserDir.mkdir();
 		//BrowserManager.setDataDirectory(new File(jxBrowserDir, "data"));
@@ -195,7 +209,7 @@ public class CyActivator extends AbstractCyActivator {
 				new Properties());
 
 		// Network IO
-		registerService(bc, new NdexNetworkResourceImpl(ndexClient, appManager, netmgr, ciServiceManager),
+		registerService(bc, new NdexNetworkResourceImpl(ndexClient, appManager, netmgr, ciServiceManager, networkReaderManager),
 				NdexNetworkResource.class, new Properties());
 
 		OpenSaveTaskFactory saveNetworkToNDExContextMenuTaskFactory = new OpenSaveTaskFactory(appManager);
@@ -208,6 +222,22 @@ public class CyActivator extends AbstractCyActivator {
 
 		registerService(bc, saveNetworkToNDExContextMenuTaskFactory, NetworkCollectionTaskFactory.class,
 				saveNetworkToNDExContextMenuProps);
+
+		// Desktop commands, so CyREST and MCP tooling can drive NDEx with CyNDEx-2's sign-in profiles.
+		// Collaborators are handed in rather than looked up from singletons, so the tasks stay testable.
+		final NdexProfileResolver profileResolver = new NdexProfileResolver();
+		final NdexServerCapabilities serverCapabilities = new NdexServerCapabilities(adminStatusSvc);
+
+		registerService(bc, new NDExCreateNetworkCommandTaskFactory(profileResolver, appManager),
+				TaskFactory.class, NdexCommandProperties.createNetwork());
+		registerService(bc, new NDExUpdateNetworkCommandTaskFactory(profileResolver, appManager),
+				TaskFactory.class, NdexCommandProperties.updateNetwork());
+		registerService(bc, new NDExDownloadNetworkCommandTaskFactory(profileResolver, netmgr),
+				TaskFactory.class, NdexCommandProperties.downloadNetwork());
+		registerService(bc, new NDExSearchNetworksCommandTaskFactory(profileResolver, serverCapabilities),
+				TaskFactory.class, NdexCommandProperties.searchNetworks());
+		registerService(bc, new NDExListProfilesCommandTaskFactory(profileResolver),
+				TaskFactory.class, NdexCommandProperties.listProfiles());
 
 	}
 

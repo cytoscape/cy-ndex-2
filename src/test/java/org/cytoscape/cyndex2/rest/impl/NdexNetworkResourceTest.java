@@ -2,7 +2,6 @@ package org.cytoscape.cyndex2.rest.impl;
 
 import org.cytoscape.application.CyApplicationManager;
 import org.cytoscape.ci.CIResponseFactory;
-import org.cytoscape.cyndex2.internal.CxTaskFactoryManager;
 import org.cytoscape.cyndex2.internal.CyServiceModule;
 import org.cytoscape.cyndex2.internal.rest.NdexClient;
 import org.cytoscape.cyndex2.internal.rest.SimpleNetworkSummary;
@@ -19,9 +18,9 @@ import org.cytoscape.cyndex2.internal.task.NDExImportTaskFactory;
 import org.cytoscape.cyndex2.internal.util.CIServiceManager;
 import org.cytoscape.ding.NetworkViewTestSupport;
 import org.cytoscape.io.read.AbstractCyNetworkReader;
-import org.cytoscape.io.read.InputStreamTaskFactory;
 import org.cytoscape.io.write.CyWriter;
 import org.cytoscape.model.CyColumn;
+import org.cytoscape.io.read.CyNetworkReaderManager;
 import org.cytoscape.model.CyNetwork;
 import org.cytoscape.model.CyNetworkManager;
 import org.cytoscape.model.CyRow;
@@ -46,10 +45,12 @@ import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyObject;
-import static org.mockito.Matchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -69,6 +70,8 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response.Status;
 
 public class NdexNetworkResourceTest {
+
+	private final CyNetworkReaderManager networkReaderManager = mock(CyNetworkReaderManager.class);
 	
 	protected NetworkTestSupport nts = new NetworkTestSupport();
 	protected NetworkViewTestSupport nvts = new NetworkViewTestSupport();
@@ -111,9 +114,11 @@ public class NdexNetworkResourceTest {
 	DialogTaskManager dtm;
 	
 
+	private ErrorBuilder errorBuilder;
+
 	@Before
 	public void prepMocks() {
-		ErrorBuilder errorBuilder = mock(ErrorBuilder.class);
+		errorBuilder = mock(ErrorBuilder.class);
 		
 		doAnswer(new Answer<WebApplicationException>() {
 			public WebApplicationException answer(InvocationOnMock invocation) {
@@ -121,7 +126,7 @@ public class NdexNetworkResourceTest {
 				
 				return output;
 			}
-		}).when(errorBuilder).buildException(any(Status.class), any(String.class), any(ErrorType.class));
+		}).when(errorBuilder).buildException(any(Status.class), nullable(String.class), any(ErrorType.class));
 		
 		CyServiceModule.setErrorBuilder(errorBuilder);
 		
@@ -140,7 +145,7 @@ public class NdexNetworkResourceTest {
 					output.data = (SummaryResponse) invocation.getArguments()[0];
 					return output;
 				}
-			}).when(ciResponseFactory).getCIResponse(org.mockito.Matchers.any(), eq(CISummaryResponse.class));
+			}).when(ciResponseFactory).getCIResponse(org.mockito.ArgumentMatchers.any(), eq(CISummaryResponse.class));
 		} catch (InstantiationException | IllegalAccessException e) {
 			e.printStackTrace();
 		}
@@ -152,7 +157,7 @@ public class NdexNetworkResourceTest {
 					output.data = (NdexBaseResponse) invocation.getArguments()[0];
 					return output;
 				}
-			}).when(ciResponseFactory).getCIResponse(org.mockito.Matchers.any(), eq(CINdexBaseResponse.class));
+			}).when(ciResponseFactory).getCIResponse(org.mockito.ArgumentMatchers.any(), eq(CINdexBaseResponse.class));
 		} catch (InstantiationException | IllegalAccessException e) {
 			e.printStackTrace();
 		}
@@ -254,6 +259,9 @@ public class NdexNetworkResourceTest {
 		
 		doAnswer(new Answer<Void>() {
 			public Void answer(InvocationOnMock invocation) {
+				// Reporting from another thread is the point -- it is the ordering the endpoint has to cope
+				// with. Shut the executor down once the work is queued, or every call leaves a non-daemon
+				// thread alive and the test JVM has no reason to exit when the suite ends.
 				final ExecutorService service = Executors.newSingleThreadExecutor();
 				service.submit(()-> {
 					Object[] args = invocation.getArguments();
@@ -279,6 +287,7 @@ public class NdexNetworkResourceTest {
 			            if (observer != null && task != null) observer.allFinished(FinishStatus.newFailed(task, exception));
 					}
 				});
+				service.shutdown();
 				return null;
 			}
 		}).when(dtm).execute(any(TaskIterator.class), any(TaskObserver.class));
@@ -291,7 +300,7 @@ public class NdexNetworkResourceTest {
 	@Test
 	public void testGetCurrentNetworkSummary() {
 		
-		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager);
+		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager);
 		CISummaryResponse ciSummaryResponse = impl.getCurrentNetworkSummary();
 		
 		assertEquals(Long.valueOf(669l),ciSummaryResponse.data.currentNetworkSuid);
@@ -314,7 +323,7 @@ public class NdexNetworkResourceTest {
 	
 	@Test
 	public void testCreateNetworkFromNdex() {
-		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager);
+		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager);
 		NdexNetworkResourceImpl implSpy = Mockito.spy(impl);
 		
 		Map<String, String> meta = new HashMap<String, String>();
@@ -353,7 +362,7 @@ public class NdexNetworkResourceTest {
 	
 	@Test
 	public void testCurrentNetworkToNdex() {
-		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager);
+		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager);
 		NdexNetworkResourceImpl implSpy = Mockito.spy(impl);
 	
 		Map<String, String> meta = new HashMap<String, String>();
@@ -391,40 +400,92 @@ public class NdexNetworkResourceTest {
 	public void testCreateNetworkFromCX() {
 		
 		
-		InputStreamTaskFactory inputStreamTaskFactory = mock(InputStreamTaskFactory.class);
-		AbstractCyNetworkReader readerTask = mock(AbstractCyNetworkReader.class); 
+		AbstractCyNetworkReader readerTask = mock(AbstractCyNetworkReader.class);
 		CyNetwork cyNetwork = mock(CyNetwork.class);
-		CyNetwork[] cyNetworks = {cyNetwork};
-		when(readerTask.getNetworks()).thenReturn(cyNetworks);
-		
-		TaskIterator taskIterator = new TaskIterator();
-		taskIterator.append(readerTask);
-	
-		Map<String, String> properties = new HashMap<String, String>();
-		properties.put("id", "cytoscapeCxNetworkReaderFactory");
-		
-		when(inputStreamTaskFactory.createTaskIterator(any(InputStream.class), anyObject())).thenReturn(taskIterator);
-	
-		CxTaskFactoryManager.INSTANCE.addReaderFactory(inputStreamTaskFactory, properties);
-		
-		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager);
+		when(readerTask.getNetworks()).thenReturn(new CyNetwork[] { cyNetwork });
+
+		// The caller chooses the CX version, so the endpoint hands the stream to the platform's
+		// reader manager and uses whatever reader it negotiates -- CX1 or CX2.
 		InputStream inputStream = mock(InputStream.class);
-		
+		when(networkReaderManager.getReader(any(InputStream.class), any())).thenReturn(readerTask);
+
+		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager);
+
 		CINdexBaseResponse response = impl.createNetworkFromCx(inputStream);
-		
-		System.out.println(response.data);
-		
-		verify(inputStreamTaskFactory).createTaskIterator(inputStream, null);
-		
+		assertNotNull(response.data);
+
+		// the caller's stream reaches the manager untouched
+		verify(networkReaderManager).getReader(eq(inputStream), any());
 		verify(networkManager).addNetwork(cyNetwork);
 		verify(readerTask).buildCyNetworkView(cyNetwork);
-		
+	}
+
+	/**
+	 * The endpoint waits for the task manager to report completion. The task manager may report from another
+	 * thread and may already be done before the endpoint starts waiting -- which is what made CI hang since
+	 * July, always at this test class, on a race that lands differently on a loaded runner than on a laptop.
+	 *
+	 * Here the observer is called synchronously, so completion is always signalled *before* the wait begins:
+	 * the worst-case ordering, made deterministic. Times out rather than hanging, so a regression fails the
+	 * build in seconds instead of wedging the runner.
+	 */
+	@Test(timeout = 30000)
+	public void completionReportedBeforeTheWaitBeginsDoesNotHang() {
+		CyServiceRegistrar reg = mock(CyServiceRegistrar.class);
+		DialogTaskManager synchronousManager = mock(DialogTaskManager.class);
+		doAnswer(new Answer<Void>() {
+			public Void answer(InvocationOnMock invocation) {
+				Object[] args = invocation.getArguments();
+				TaskIterator taskIterator = (TaskIterator) args[0];
+				TaskObserver observer = (TaskObserver) args[1];
+				try {
+					while (taskIterator.hasNext()) {
+						taskIterator.next().run(mock(TaskMonitor.class));
+					}
+					if (observer != null) {
+						observer.allFinished(FinishStatus.getSucceeded());
+					}
+				} catch (Exception e) {
+					fail("the stub task run must not throw: " + e);
+				}
+				return null;
+			}
+		}).when(synchronousManager).execute(any(TaskIterator.class), any(TaskObserver.class));
+		when(reg.getService(DialogTaskManager.class)).thenReturn(synchronousManager);
+		CyServiceModule.setServiceRegistrar(reg);
+
+		AbstractCyNetworkReader readerTask = mock(AbstractCyNetworkReader.class);
+		CyNetwork cyNetwork = mock(CyNetwork.class);
+		when(readerTask.getNetworks()).thenReturn(new CyNetwork[] { cyNetwork });
+		InputStream inputStream = mock(InputStream.class);
+		when(networkReaderManager.getReader(any(InputStream.class), any())).thenReturn(readerTask);
+
+		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager,
+				ciServiceManager, networkReaderManager);
+
+		assertNotNull(impl.createNetworkFromCx(inputStream).data);
+	}
+
+	@Test
+	public void testCreateNetworkFromCxRejectsAnUnreadableStream() {
+		InputStream inputStream = mock(InputStream.class);
+		when(networkReaderManager.getReader(any(InputStream.class), any())).thenReturn(null);
+
+		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager);
+		try {
+			impl.createNetworkFromCx(inputStream);
+			fail("expected a WebApplicationException");
+		} catch (WebApplicationException expected) {
+			// the shared mock builder yields a bare exception, so assert on what the endpoint asked for
+			verify(errorBuilder).buildException(eq(Status.BAD_REQUEST), nullable(String.class),
+					eq(ErrorType.INVALID_PARAMETERS));
+		}
 	}
 	
 	@Test
 	public void testGetNetworkSummary() {
 		
-		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager);
+		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager);
 		CISummaryResponse ciSummaryResponse = impl.getNetworkSummary(669l);
 		
 		assertEquals(Long.valueOf(669l),ciSummaryResponse.data.currentNetworkSuid);
@@ -448,7 +509,7 @@ public class NdexNetworkResourceTest {
 	@Test
 	public void testGetRootNetworkSummary() {
 		
-		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager);
+		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager);
 		CISummaryResponse ciSummaryResponse = impl.getNetworkSummary(668l);
 		
 		assertEquals(null,ciSummaryResponse.data.currentNetworkSuid);

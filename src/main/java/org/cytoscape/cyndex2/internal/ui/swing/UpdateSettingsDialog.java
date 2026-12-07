@@ -6,6 +6,8 @@
 package org.cytoscape.cyndex2.internal.ui.swing;
 
 import java.sql.Timestamp;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.UUID;
 
 import javax.swing.JDialog;
@@ -18,7 +20,6 @@ import org.cytoscape.cyndex2.internal.CyServiceModule;
 import org.cytoscape.cyndex2.internal.util.NDExNetworkManager;
 import org.cytoscape.cyndex2.internal.util.Server;
 import org.cytoscape.cyndex2.internal.util.UpdateUtil;
-import org.cytoscape.cyndex2.internal.util.UserAgentUtil;
 import org.cytoscape.model.CyNetwork;
 import org.cytoscape.util.swing.IconManager;
 import org.ndexbio.model.object.network.NetworkSummary;
@@ -26,6 +27,7 @@ import org.ndexbio.rest.client.NdexRestClient;
 import org.ndexbio.rest.client.NdexRestClientModelAccessLayer;
 
 import static org.cytoscape.util.swing.IconManager.ICON_WARNING;
+import org.cytoscape.cyndex2.internal.util.NdexClients;
 
 /**
  *
@@ -200,20 +202,17 @@ public class UpdateSettingsDialog extends javax.swing.JDialog {
 
 	private void applySettings() {
 		if (!changed || this.noInitialUUID && uuidTextField.getText().trim().length() == 0) {
-			System.out.println("Nothing changed. Leaving old UUID");
 			setVisible(false);
 			return;
 		}
-
-		System.out.println("UUID changed. Verifying.");
 		Timestamp serverTimestamp;
 		UUID verifiedUUID;
 		try {
 			final String uuidString = this.uuidTextField.getText().trim();
 			final UUID potentialUUID = UUID.fromString(uuidString);
 
-			final NdexRestClient nc = new NdexRestClient(selectedServer.getUsername(), selectedServer.getPassword(),
-					selectedServer.getUrl(), UserAgentUtil.getUserAgent());
+			final NdexRestClient nc = NdexClients.create(selectedServer.getUsername(),
+					selectedServer.getPassword(), selectedServer.getUrl());
 			final NdexRestClientModelAccessLayer mal = new NdexRestClientModelAccessLayer(nc);
 
 			verifiedUUID = UpdateUtil.updateIsPossible(network, potentialUUID, nc, mal, false);
@@ -221,7 +220,7 @@ public class UpdateSettingsDialog extends javax.swing.JDialog {
 			serverTimestamp = ns.getModificationTime();
 
 		} catch (Exception e) {
-			e.printStackTrace();
+			Logger.getLogger(UpdateSettingsDialog.class.getName()).log(Level.WARNING, "UUID validation failed", e);
 			JOptionPane.showMessageDialog(this,
 					"<html><body>Error validating UUID: <br>" + e.getMessage() + "</html></body>", "Invalid UUID",
 					JOptionPane.WARNING_MESSAGE);
