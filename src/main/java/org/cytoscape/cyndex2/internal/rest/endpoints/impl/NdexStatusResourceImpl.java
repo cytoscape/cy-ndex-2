@@ -1,6 +1,6 @@
 package org.cytoscape.cyndex2.internal.rest.endpoints.impl;
 
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.Response.Status;
 
 import org.cytoscape.ci.CIWrapping;
 import org.cytoscape.cyndex2.external.SaveParameters;

@@ -1,20 +1,19 @@
 package org.cytoscape.cyndex2.internal.rest.response;
 
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 
-@ApiModel(description = "Basic information of CyNDEx-2 app and its REST API.")
+@Schema(description = "Basic information of CyNDEx-2 app and its REST API.")
 public class AppInfoResponse {
 
-	@ApiModelProperty(value = "CyNDEx-2 app version")
+	@Schema(description = "CyNDEx-2 app version")
 	public String appVersion;
 
-	@ApiModelProperty(value = "CyNDEx-2 REST API version")
+	@Schema(description = "CyNDEx-2 REST API version")
 	public String apiVersion;
 
-	@ApiModelProperty(value = "Official name of this app")
+	@Schema(description = "Official name of this app")
 	public String appName;
 
-	@ApiModelProperty(value = "Short description of this app")
+	@Schema(description = "Short description of this app")
 	public String description;
 }

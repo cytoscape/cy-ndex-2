@@ -1,15 +1,14 @@
 package org.cytoscape.cyndex2.internal.rest.response;
 
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 
-@ApiModel(description = "Status of the CyNDEx-2 application.")
+@Schema(description = "Status of the CyNDEx-2 application.")
 public class AppStatusResponse<T> {
 
-	@ApiModelProperty(value = "Current application type opened by CyNDEx app", required = true, allowableValues = "choose,save")
+	@Schema(description = "Current application type opened by CyNDEx app", requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = { "choose", "save" })
 	public String widget;
 
-	@ApiModelProperty(value = "Parameters for NDEx save and load", required = true)
+	@Schema(description = "Parameters for NDEx save and load", requiredMode = Schema.RequiredMode.REQUIRED)
 	public T parameters;
 
 }

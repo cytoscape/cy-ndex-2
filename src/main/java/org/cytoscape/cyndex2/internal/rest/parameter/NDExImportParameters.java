@@ -1,31 +1,30 @@
 package org.cytoscape.cyndex2.internal.rest.parameter;
 
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 
-@ApiModel(description = "Required parameters for loading network(s) from NDEx.")
+@Schema(description = "Required parameters for loading network(s) from NDEx.")
 public class NDExImportParameters {
 
-	@ApiModelProperty(value = "URL of NDEx V2 API server, defaults to http://ndexbio.org/v2", example="http://ndexbio.org/v2", required=true)
+	@Schema(description = "URL of NDEx V2 API server, defaults to http://ndexbio.org/v2", requiredMode = Schema.RequiredMode.REQUIRED, example = "http://ndexbio.org/v2")
 	public String serverUrl;
 
-	@ApiModelProperty(value = "UUID of the NDEx network", example="", required=true)
+	@Schema(description = "UUID of the NDEx network", requiredMode = Schema.RequiredMode.REQUIRED, example = "")
 	public String uuid;
 	
-	@ApiModelProperty(value = "NDEx username", example="username")
+	@Schema(description = "NDEx username", example = "username")
 	public String username;
 	
-	@ApiModelProperty(value = "Password for the NDEx account", example="password")
+	@Schema(description = "Password for the NDEx account", example = "password")
 	public String password;
 
-	@ApiModelProperty(value="NDEx access key", example="", required=false)
+	@Schema(description = "NDEx access key", example = "")
 	  public String accessKey;
 	
-	@ApiModelProperty(value="NDEx user's OAuth ID token", example="", required=false)
+	@Schema(description = "NDEx user's OAuth ID token", example = "")
 	public String idToken;
 	
-	@ApiModelProperty(value="Explicitly create or don't create a view. Leave undefined to fall back on default behaviour.", example="", required=false)
+	@Schema(description = "Explicitly create or don't create a view. Leave undefined to fall back on default behaviour.", example = "")
 	public Boolean createView;
 	
 	public NDExImportParameters(String uuid, String username, String password, String serverUrl, String accessKey, String IDToken, Boolean createView) {

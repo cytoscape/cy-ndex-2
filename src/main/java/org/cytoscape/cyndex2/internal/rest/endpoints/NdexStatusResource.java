@@ -1,36 +1,32 @@
 package org.cytoscape.cyndex2.internal.rest.endpoints;
 
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
-import javax.ws.rs.core.MediaType;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
 
 import org.cytoscape.ci.model.CIResponse;
 import org.cytoscape.cyndex2.internal.rest.parameter.AppStatusParameters;
 import org.cytoscape.cyndex2.internal.rest.response.AppStatusResponse;
 
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiOperation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 
-@Api(tags="Apps: CyNDEx-2")
+@Tag(name = "Apps: CyNDEx-2")
 @Path("/cyndex2/v1/status")
 public interface NdexStatusResource {
 	
-	@ApiModel(
-			value="App Status Response",
-			parent=CIResponse.class)
+	@Schema(title = "App Status Response")
     public static class CIAppStatusResponse extends CIResponse<AppStatusResponse<AppStatusParameters>>{
     }
 	
 	@GET
 	@Produces(MediaType.APPLICATION_JSON)
 	@Path("/")
-	@ApiOperation(
-			value = "Get current status of the CyNDEx app.",
-			notes = "Application status (choose or save) and other properties will be returned.",
-			hidden=true,
-			response = CIAppStatusResponse.class)
+	@Operation(summary = "Get current status of the CyNDEx app.", description = "Application status (choose or save) and other properties will be returned.", hidden = true, responses = { @ApiResponse(responseCode = "200", description = "Success", content = @Content(schema = @Schema(implementation = CIAppStatusResponse.class))) })
 	public CIAppStatusResponse getAppStatus();
 }

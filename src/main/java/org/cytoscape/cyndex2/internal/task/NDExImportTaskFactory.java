@@ -3,7 +3,7 @@ package org.cytoscape.cyndex2.internal.task;
 import java.io.IOException;
 import java.util.UUID;
 
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.Response.Status;
 
 import org.cytoscape.cyndex2.internal.CyActivator;
 import org.cytoscape.cyndex2.internal.CyServiceModule;
