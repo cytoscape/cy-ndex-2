@@ -3,6 +3,7 @@ package org.cytoscape.cyndex2.internal.task;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -89,10 +90,10 @@ public class NetworkExportTaskCx2Test {
 
 		NetworkSummary summary = mock(NetworkSummary.class);
 		when(summary.getModificationTime()).thenReturn(new Timestamp(0));
-		when(mal.getNetworkSummaryById(any(UUID.class))).thenReturn(summary);
-		when(mal.createCX2Network(any(InputStream.class), any(VisibilityType.class), any(UUID.class)))
+		when(mal.getNetworkSummaryById(nullable(UUID.class))).thenReturn(summary);
+		when(mal.createCX2Network(nullable(InputStream.class), nullable(VisibilityType.class), nullable(UUID.class)))
 				.thenReturn(STORED_UUID);
-		when(mal.createCXNetwork(any(InputStream.class))).thenReturn(STORED_UUID);
+		when(mal.createCXNetwork(nullable(InputStream.class))).thenReturn(STORED_UUID);
 	}
 
 	private NDExSaveParameters params() {
@@ -120,7 +121,7 @@ public class NetworkExportTaskCx2Test {
 		task(params, false, false, CxFormat.CX2).run(taskMonitor);
 
 		verify(mal).createCX2Network(cxStream, VisibilityType.UNLISTED, folder);
-		verify(mal, never()).createCXNetwork(any(InputStream.class));
+		verify(mal, never()).createCXNetwork(nullable(InputStream.class));
 	}
 
 	@Test
@@ -128,7 +129,7 @@ public class NetworkExportTaskCx2Test {
 		task(params(), true, false, CxFormat.CX1).run(taskMonitor);
 
 		verify(mal).createCXNetwork(cxStream);
-		verify(mal, never()).createCX2Network(any(InputStream.class), any(VisibilityType.class), any(UUID.class));
+		verify(mal, never()).createCX2Network(nullable(InputStream.class), nullable(VisibilityType.class), nullable(UUID.class));
 	}
 
 	@Test
@@ -168,7 +169,7 @@ public class NetworkExportTaskCx2Test {
 
 	@Test
 	public void aFailedUploadLeavesTheLocalBindingAlone() throws Exception {
-		when(mal.createCX2Network(any(InputStream.class), any(VisibilityType.class), any(UUID.class)))
+		when(mal.createCX2Network(nullable(InputStream.class), nullable(VisibilityType.class), nullable(UUID.class)))
 				.thenThrow(new RuntimeException("NDEx is down"));
 		try {
 			task(params(), false, false, CxFormat.CX2).run(taskMonitor);
@@ -217,7 +218,7 @@ public class NetworkExportTaskCx2Test {
 	public void updateWithoutAFolderDoesNotMove() throws Exception {
 		task(params(), false, true, CxFormat.CX2).run(taskMonitor);
 
-		verify(mal, never()).moveNetworks(any(MoveNetworksRequest.class));
+		verify(mal, never()).moveNetworks(nullable(MoveNetworksRequest.class));
 	}
 
 	@Test
@@ -228,7 +229,7 @@ public class NetworkExportTaskCx2Test {
 
 		task(params, false, true, CxFormat.CX2).run(taskMonitor);
 
-		verify(mal).updateCX2Network(eq(target), eq(cxStream), any(VisibilityType.class));
+		verify(mal).updateCX2Network(eq(target), eq(cxStream), nullable(VisibilityType.class));
 		// and the local binding is retargeted, but only now that the upload succeeded
 		verify(subNetworkRow).set("NDEx UUID", target.toString());
 	}
@@ -280,7 +281,7 @@ public class NetworkExportTaskCx2Test {
 		params.folder = "my project"; // case-insensitive
 		task(params, false, false, CxFormat.CX2).run(taskMonitor);
 
-		verify(mal).createCX2Network(eq(cxStream), any(VisibilityType.class), eq(folderId));
+		verify(mal).createCX2Network(eq(cxStream), nullable(VisibilityType.class), eq(folderId));
 	}
 
 	@Test
