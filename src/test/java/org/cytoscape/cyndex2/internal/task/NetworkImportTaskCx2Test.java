@@ -2,8 +2,8 @@ package org.cytoscape.cyndex2.internal.task;
 
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyObject;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -65,9 +65,9 @@ public class NetworkImportTaskCx2Test {
 		when(summary.getExternalId()).thenReturn(NETWORK_ID);
 		when(summary.getModificationTime()).thenReturn(new Timestamp(0));
 		when(summary.getSubnetworkIds()).thenReturn(Collections.emptySet());
-		when(mal.getNetworkSummaryById(any(UUID.class), anyObject())).thenReturn(summary);
+		when(mal.getNetworkSummaryById(any(UUID.class), any())).thenReturn(summary);
 		when(mal.getNetworkAsCX2Stream(any(UUID.class))).thenReturn(cx2Stream);
-		when(mal.getNetworkAsCX2Stream(any(UUID.class), any(String.class))).thenReturn(cx2Stream);
+		when(mal.getNetworkAsCX2Stream(any(UUID.class), nullable(String.class))).thenReturn(cx2Stream);
 
 		CyNetwork network = mock(CyNetwork.class);
 		when(network.getSUID()).thenReturn(668L);
@@ -79,7 +79,7 @@ public class NetworkImportTaskCx2Test {
 		when(reader.getNetworks()).thenReturn(new CyNetwork[] { network });
 
 		InputStreamTaskFactory readerFactory = mock(InputStreamTaskFactory.class);
-		when(readerFactory.createTaskIterator(any(InputStream.class), anyObject()))
+		when(readerFactory.createTaskIterator(any(InputStream.class), any()))
 				.thenReturn(new TaskIterator(reader));
 
 		cxFactories = new CxTaskFactoryManager();
@@ -118,7 +118,7 @@ public class NetworkImportTaskCx2Test {
 		InputStream cx1Stream = mock(InputStream.class);
 		when(mal.getNetworkAsCXStream(any(UUID.class))).thenReturn(cx1Stream);
 		InputStreamTaskFactory cx1Factory = mock(InputStreamTaskFactory.class);
-		when(cx1Factory.createTaskIterator(any(InputStream.class), anyObject()))
+		when(cx1Factory.createTaskIterator(any(InputStream.class), any()))
 				.thenReturn(new TaskIterator(reader));
 		cxFactories.addReaderFactory(cx1Factory, props(CxFormat.CX1.getReaderId()));
 

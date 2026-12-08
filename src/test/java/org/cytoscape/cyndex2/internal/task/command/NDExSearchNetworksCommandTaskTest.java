@@ -4,12 +4,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyInt;
-import static org.mockito.Matchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyZeroInteractions;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.sql.Timestamp;
@@ -49,7 +50,7 @@ public class NDExSearchNetworksCommandTaskTest {
 		server.setUrl("https://www.ndexbio.org/v2");
 		resolver = mock(NdexProfileResolver.class);
 		// search resolves through resolveOrAnonymous so it can fall back to public NDEx
-		when(resolver.resolveOrAnonymous(any(String.class))).thenReturn(server);
+		when(resolver.resolveOrAnonymous(nullable(String.class))).thenReturn(server);
 		when(resolver.resolveOrAnonymous(null)).thenReturn(server);
 		when(mal.searchFiles(any(SimpleFileQuery.class), any(FileVisibilityType.class), anyInt(), anyInt()))
 				.thenReturn(new FileSearchResult(0L, 0L, Arrays.asList()));
@@ -103,7 +104,7 @@ public class NDExSearchNetworksCommandTaskTest {
 		// keyed off the resolved profile being anonymous, not off whether the fallback fired
 		Server anonymous = new Server();
 		anonymous.setUrl("https://www.ndexbio.org");
-		when(resolver.resolveOrAnonymous(any(String.class))).thenReturn(anonymous);
+		when(resolver.resolveOrAnonymous(nullable(String.class))).thenReturn(anonymous);
 		when(resolver.resolveOrAnonymous(null)).thenReturn(anonymous);
 
 		NDExSearchNetworksCommandTask task = task();
@@ -161,7 +162,7 @@ public class NDExSearchNetworksCommandTaskTest {
 		task.maxResults = -3;
 		assertRejected(task, "Invalid maxResults");
 
-		verifyZeroInteractions(mal);
+		verifyNoInteractions(mal);
 	}
 
 	private void assertRejected(NDExSearchNetworksCommandTask task, String expected) throws Exception {

@@ -1,10 +1,13 @@
 package org.cytoscape.cyndex2.internal.task.command;
 
+import java.util.ArrayList;
+import java.util.List;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -27,7 +30,6 @@ import org.cytoscape.work.TaskIterator;
 import org.cytoscape.work.TaskMonitor;
 import org.cytoscape.work.json.JSONResult;
 import org.junit.Test;
-import org.mockito.ArgumentCaptor;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -52,9 +54,9 @@ public class NdexCommandResultTest {
 	private static NdexProfileResolver resolverFor(Server server) {
 		NdexProfileResolver resolver = mock(NdexProfileResolver.class);
 		// saving requires a real profile; download may fall back to anonymous
-		when(resolver.resolve(any(String.class))).thenReturn(server);
+		when(resolver.resolve(nullable(String.class))).thenReturn(server);
 		when(resolver.resolve(null)).thenReturn(server);
-		when(resolver.resolveOrAnonymous(any(String.class))).thenReturn(server);
+		when(resolver.resolveOrAnonymous(nullable(String.class))).thenReturn(server);
 		when(resolver.resolveOrAnonymous(null)).thenReturn(server);
 		return resolver;
 	}
@@ -138,9 +140,9 @@ public class NdexCommandResultTest {
 		CyApplicationManager appManager = mock(CyApplicationManager.class);
 		when(appManager.getCurrentNetwork()).thenReturn(mock(CyNetwork.class));
 
-		ArgumentCaptor<NDExSaveParameters> captured = ArgumentCaptor.forClass(NDExSaveParameters.class);
+		List<NDExSaveParameters> captured = new ArrayList<>();
 		NdexTaskFactories.ExportTaskFactorySupplier supplier = (params, isUpdate) -> {
-			captured.getAllValues().add(params);
+			captured.add(params);
 			assertTrue("networkId implies an update", isUpdate);
 			return exportFactory;
 		};
@@ -152,7 +154,7 @@ public class NdexCommandResultTest {
 		task.networkId = "12345678-abcd-1234-abcd-1234567890ab";
 		task.run(taskMonitor);
 
-		NDExSaveParameters params = captured.getAllValues().get(0);
+		NDExSaveParameters params = captured.get(0);
 		assertEquals("UNLISTED", params.visibility);
 		assertEquals("My Project", params.folder);
 		assertEquals("12345678-abcd-1234-abcd-1234567890ab", params.networkId);

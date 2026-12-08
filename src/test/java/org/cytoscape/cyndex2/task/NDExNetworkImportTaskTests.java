@@ -3,8 +3,7 @@ package org.cytoscape.cyndex2.task;
 import static org.junit.Assert.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyObject;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 
@@ -87,7 +86,7 @@ public class NDExNetworkImportTaskTests {
 		taskIterator = new TaskIterator();
 		taskIterator.append(readerTask);
 		
-		when(inputStreamTaskFactory.createTaskIterator(any(InputStream.class), anyObject())).thenReturn(taskIterator);
+		when(inputStreamTaskFactory.createTaskIterator(any(InputStream.class), any())).thenReturn(taskIterator);
 		
 		CxTaskFactoryManager.INSTANCE.addReaderFactory(inputStreamTaskFactory, properties);
 		

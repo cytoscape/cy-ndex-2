@@ -2,31 +2,30 @@ package org.cytoscape.cyndex2.internal.rest.parameter;
 
 import java.util.Map;
 
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiModelProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 
-@ApiModel(description = "Required parameters for updading network(s) to NDEx.")
+@Schema(description = "Required parameters for updading network(s) to NDEx.")
 public class NDExBasicSaveParameters {
 
-	@ApiModelProperty(value = "NDEx username", example = "username", required = true)
+	@Schema(description = "NDEx username", requiredMode = Schema.RequiredMode.REQUIRED, example = "username")
 	public String username;
-	@ApiModelProperty(value = "Password for the NDEx account", example = "password", required = true)
+	@Schema(description = "Password for the NDEx account", requiredMode = Schema.RequiredMode.REQUIRED, example = "password")
 	public String password;
-	@ApiModelProperty(value = "URL of NDEx V2 API server", example = "http://ndexbio.org/v2", required = true)
+	@Schema(description = "URL of NDEx V2 API server", requiredMode = Schema.RequiredMode.REQUIRED, example = "http://ndexbio.org/v2")
 	public String serverUrl;
-	@ApiModelProperty(value = "Network metadata", required = true)
+	@Schema(description = "Network metadata", requiredMode = Schema.RequiredMode.REQUIRED)
 	public Map<String, String> metadata;
-	@ApiModelProperty(value = "UUID of an existing NDEx network to overwrite. When omitted, an update uses the "
+	@Schema(description = "UUID of an existing NDEx network to overwrite. When omitted, an update uses the "
 			+ "UUID this network was previously saved with. Ignored when creating.",
-			example = "12345678-abcd-1234-abcd-1234567890ab", required = false)
+			example = "12345678-abcd-1234-abcd-1234567890ab")
 	public String networkId;
-	@ApiModelProperty(value = "Visibility to apply on NDEx: PUBLIC, PRIVATE or UNLISTED. "
+	@Schema(description = "Visibility to apply on NDEx: PUBLIC, PRIVATE or UNLISTED. "
 			+ "When omitted the server's default is left in place. Single networks only; "
-			+ "not supported when saving a collection.", example = "PRIVATE", required = false)
+			+ "not supported when saving a collection.", example = "PRIVATE")
 	public String visibility;
-	@ApiModelProperty(value = "NDEx folder to place the network in, given as a folder name or UUID. "
+	@Schema(description = "NDEx folder to place the network in, given as a folder name or UUID. "
 			+ "Single networks only; not supported when saving a collection.",
-			example = "My Project", required = false)
+			example = "My Project")
 	public String folder;
 
 	public NDExBasicSaveParameters() {

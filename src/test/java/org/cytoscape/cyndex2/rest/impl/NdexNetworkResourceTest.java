@@ -48,9 +48,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyObject;
-import static org.mockito.Matchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -66,8 +66,8 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import javax.ws.rs.WebApplicationException;
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response.Status;
 
 public class NdexNetworkResourceTest {
 
@@ -126,7 +126,7 @@ public class NdexNetworkResourceTest {
 				
 				return output;
 			}
-		}).when(errorBuilder).buildException(any(Status.class), any(String.class), any(ErrorType.class));
+		}).when(errorBuilder).buildException(any(Status.class), nullable(String.class), any(ErrorType.class));
 		
 		CyServiceModule.setErrorBuilder(errorBuilder);
 		
@@ -145,7 +145,7 @@ public class NdexNetworkResourceTest {
 					output.data = (SummaryResponse) invocation.getArguments()[0];
 					return output;
 				}
-			}).when(ciResponseFactory).getCIResponse(org.mockito.Matchers.any(), eq(CISummaryResponse.class));
+			}).when(ciResponseFactory).getCIResponse(org.mockito.ArgumentMatchers.any(), eq(CISummaryResponse.class));
 		} catch (InstantiationException | IllegalAccessException e) {
 			e.printStackTrace();
 		}
@@ -157,7 +157,7 @@ public class NdexNetworkResourceTest {
 					output.data = (NdexBaseResponse) invocation.getArguments()[0];
 					return output;
 				}
-			}).when(ciResponseFactory).getCIResponse(org.mockito.Matchers.any(), eq(CINdexBaseResponse.class));
+			}).when(ciResponseFactory).getCIResponse(org.mockito.ArgumentMatchers.any(), eq(CINdexBaseResponse.class));
 		} catch (InstantiationException | IllegalAccessException e) {
 			e.printStackTrace();
 		}
@@ -407,7 +407,7 @@ public class NdexNetworkResourceTest {
 		// The caller chooses the CX version, so the endpoint hands the stream to the platform's
 		// reader manager and uses whatever reader it negotiates -- CX1 or CX2.
 		InputStream inputStream = mock(InputStream.class);
-		when(networkReaderManager.getReader(any(InputStream.class), anyObject())).thenReturn(readerTask);
+		when(networkReaderManager.getReader(any(InputStream.class), any())).thenReturn(readerTask);
 
 		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager);
 
@@ -415,7 +415,7 @@ public class NdexNetworkResourceTest {
 		assertNotNull(response.data);
 
 		// the caller's stream reaches the manager untouched
-		verify(networkReaderManager).getReader(eq(inputStream), anyObject());
+		verify(networkReaderManager).getReader(eq(inputStream), any());
 		verify(networkManager).addNetwork(cyNetwork);
 		verify(readerTask).buildCyNetworkView(cyNetwork);
 	}
@@ -458,7 +458,7 @@ public class NdexNetworkResourceTest {
 		CyNetwork cyNetwork = mock(CyNetwork.class);
 		when(readerTask.getNetworks()).thenReturn(new CyNetwork[] { cyNetwork });
 		InputStream inputStream = mock(InputStream.class);
-		when(networkReaderManager.getReader(any(InputStream.class), anyObject())).thenReturn(readerTask);
+		when(networkReaderManager.getReader(any(InputStream.class), any())).thenReturn(readerTask);
 
 		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager,
 				ciServiceManager, networkReaderManager);
@@ -469,7 +469,7 @@ public class NdexNetworkResourceTest {
 	@Test
 	public void testCreateNetworkFromCxRejectsAnUnreadableStream() {
 		InputStream inputStream = mock(InputStream.class);
-		when(networkReaderManager.getReader(any(InputStream.class), anyObject())).thenReturn(null);
+		when(networkReaderManager.getReader(any(InputStream.class), any())).thenReturn(null);
 
 		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager);
 		try {
@@ -477,7 +477,7 @@ public class NdexNetworkResourceTest {
 			fail("expected a WebApplicationException");
 		} catch (WebApplicationException expected) {
 			// the shared mock builder yields a bare exception, so assert on what the endpoint asked for
-			verify(errorBuilder).buildException(eq(Status.BAD_REQUEST), any(String.class),
+			verify(errorBuilder).buildException(eq(Status.BAD_REQUEST), nullable(String.class),
 					eq(ErrorType.INVALID_PARAMETERS));
 		}
 	}

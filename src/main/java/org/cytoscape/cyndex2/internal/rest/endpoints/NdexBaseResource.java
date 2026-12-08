@@ -1,33 +1,30 @@
 package org.cytoscape.cyndex2.internal.rest.endpoints;
 
-import javax.ws.rs.GET;
-import javax.ws.rs.Path;
-import javax.ws.rs.Produces;
-import javax.ws.rs.core.MediaType;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
 
 import org.cytoscape.ci.model.CIResponse;
 import org.cytoscape.cyndex2.internal.rest.response.AppInfoResponse;
 
-import io.swagger.annotations.Api;
-import io.swagger.annotations.ApiModel;
-import io.swagger.annotations.ApiOperation;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
-@Api(tags="Apps: CyNDEx-2")
+@Tag(name = "Apps: CyNDEx-2")
 @Path("/cyndex2/v1")
 public interface NdexBaseResource {
 
-	@ApiModel(
-			value="App Info Response",
-			parent=CIResponse.class)
+	@Schema(title = "App Info Response")
     public static class CIAppInfoResponse extends CIResponse<AppInfoResponse>{
     }
 	
 	@GET
 	@Produces(MediaType.APPLICATION_JSON)
 	@Path("/")
-	@ApiOperation(
-			value = "Provide basic information of the CyNDEx-2 app.",
-			notes = "App version and other basic information will be provided.",
-			response = CIAppInfoResponse.class)
+	@Operation(summary = "Provide basic information of the CyNDEx-2 app.", description = "App version and other basic information will be provided.", responses = { @ApiResponse(responseCode = "200", description = "Success", content = @Content(schema = @Schema(implementation = CIAppInfoResponse.class))) })
 	public CIAppInfoResponse getAppInfo();
 }

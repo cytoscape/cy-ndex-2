@@ -6,7 +6,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockingDetails;
-import static org.mockito.Mockito.verifyZeroInteractions;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -142,7 +142,7 @@ public class NdexCommandStructureTest {
 
 		// no profile lookup, no current-network read, no HTTP probe -- and, for list profiles, no
 		// enumeration of the server list either
-		verifyZeroInteractions(resolver, appManager, networkManager, adminStatus);
+		verifyNoInteractions(resolver, appManager, networkManager, adminStatus);
 	}
 
 	@Test
@@ -202,7 +202,7 @@ public class NdexCommandStructureTest {
 
 	@Test
 	public void mocksUsedHereAreRealMocks() {
-		// guards the verifyZeroInteractions assertion above from silently passing on a non-mock
+		// guards the verifyNoInteractions assertion above from silently passing on a non-mock
 		assertTrue(mockingDetails(mock(NdexProfileResolver.class)).isMock());
 	}
 }

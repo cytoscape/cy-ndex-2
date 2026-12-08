@@ -7,11 +7,11 @@
 		<bundle.namespace>org.cytoscape.cyndex2</bundle.namespace>
 		<maven-compiler-plugin.version>3.8.1</maven-compiler-plugin.version>
 		<maven-surefire-plugin.version>3.0.0-M3</maven-surefire-plugin.version>
-		<maven-bundle-plugin.version>5.1.9</maven-bundle-plugin.version>
+		<maven-bundle-plugin.version>6.0.0</maven-bundle-plugin.version>
 		
 		<junit.version>4.13.1</junit.version>
 		<jetty.version>9.3.9.v20160517</jetty.version>
-		<cytoscape.api.version>3.8.1</cytoscape.api.version>
+		<cytoscape.api.version>3.11.0-SNAPSHOT</cytoscape.api.version>
 		<osgi.api.version>6.0.0</osgi.api.version>
 
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -19,7 +19,7 @@
 
 	<groupId>org.cytoscape</groupId>
 	<artifactId>cy-ndex-2</artifactId>
-	<version>3.7.5</version>
+	<version>3.8.0</version>
 	<packaging>bundle</packaging>
 	<name>CyNDEx-2</name>
 
@@ -124,12 +124,17 @@
 						The suite runs in seconds, so anything past this is wedged, not slow.
 					-->
 					<forkedProcessTimeoutInSeconds>300</forkedProcessTimeoutInSeconds>
+					<!-- Mockito 5's inline mock maker loads a Java agent at runtime, which Java 21+ only allows silently with
+					     EnableDynamicAgentLoading. The Byte Buddy flag lets it read class files newer than it officially knows.
+					     @{argLine} keeps JaCoCo's agent. -->
+					<argLine>@{argLine} -XX:+EnableDynamicAgentLoading -Dnet.bytebuddy.experimental=true</argLine>
 				</configuration>
 			</plugin>
 			<plugin>
 				<groupId>org.jacoco</groupId>
 				<artifactId>jacoco-maven-plugin</artifactId>
-				<version>0.8.6</version>
+				<!-- 0.8.14 is the first release that reads Java 25 class files -->
+				<version>0.8.14</version>
 				<executions>
 					<execution>
 						<goals>
@@ -183,6 +188,17 @@
 			</plugins>
 		</pluginManagement>
 	</build>
+
+	<dependencyManagement>
+		<dependencies>
+			<!-- ndex-java-client 2.5.2 asks for 3.0; 3.12.0 is API-compatible and resolvable -->
+			<dependency>
+				<groupId>org.apache.commons</groupId>
+				<artifactId>commons-lang3</artifactId>
+				<version>3.12.0</version>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
 
 	<dependencies>
 		<!-- Cytoscape 3 Dependencies -->
@@ -238,21 +254,15 @@
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
-			<groupId>org.ops4j.pax.logging</groupId>
-			<artifactId>pax-logging-service</artifactId>
-			<version>1.11.11</version>
+			<groupId>jakarta.ws.rs</groupId>
+			<artifactId>jakarta.ws.rs-api</artifactId>
+			<version>3.1.0</version>
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
-			<groupId>javax.ws.rs</groupId>
-			<artifactId>javax.ws.rs-api</artifactId>
-			<version>2.1</version>
-			<scope>provided</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.swagger</groupId>
-			<artifactId>swagger-annotations</artifactId>
-			<version>1.5.7</version>
+			<groupId>io.swagger.core.v3</groupId>
+			<artifactId>swagger-annotations-jakarta</artifactId>
+			<version>2.2.39</version>
 			<scope>provided</scope>
 		</dependency>
 
@@ -283,6 +293,14 @@
 			<groupId>org.ndexbio.client</groupId>
 			<artifactId>ndex-java-client</artifactId>
 			<version>3.0.2</version>
+			<exclusions>
+				<!-- would embed a private copy of the OpenAPI annotations; CyREST's Swagger reader
+				     only sees the copy it exports, so cy-ndex-2 must import them instead -->
+				<exclusion>
+					<groupId>io.swagger.core.v3</groupId>
+					<artifactId>swagger-annotations</artifactId>
+				</exclusion>
+			</exclusions>
 		</dependency>
 
 		<dependency>
@@ -301,14 +319,14 @@
 		</dependency>
 		<dependency>
 			<groupId>org.mockito</groupId>
-			<artifactId>mockito-all</artifactId>
-			<version>1.10.19</version>
+			<artifactId>mockito-core</artifactId>
+			<version>5.18.0</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>org.glassfish.jersey.core</groupId>
 			<artifactId>jersey-common</artifactId>
-			<version>2.34</version>
+			<version>3.1.10</version>
 			<scope>test</scope>
 		</dependency>
 

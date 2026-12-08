@@ -3,8 +3,8 @@ package org.cytoscape.cyndex2.internal.rest.errors;
 import java.io.File;
 import java.net.URI;
 
-import javax.ws.rs.WebApplicationException;
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response.Status;
 
 import org.cytoscape.application.CyApplicationConfiguration;
 import org.cytoscape.ci.model.CIError;

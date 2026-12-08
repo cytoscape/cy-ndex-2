@@ -8,7 +8,7 @@ import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.UUID;
 
-import javax.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.Response.Status;
 
 import org.cytoscape.cyndex2.internal.CxFormat;
 import org.cytoscape.cyndex2.internal.CxTaskFactoryManager;
