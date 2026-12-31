@@ -420,6 +420,36 @@ public class NdexNetworkResourceTest {
 		verify(readerTask).buildCyNetworkView(cyNetwork);
 	}
 
+	@Test
+	public void theStreamIsReadOnlyOnce() throws Exception {
+		AbstractCyNetworkReader readerTask = mock(AbstractCyNetworkReader.class);
+		when(readerTask.getNetworks()).thenReturn(new CyNetwork[] { mock(CyNetwork.class) });
+		when(networkReaderManager.getReader(any(InputStream.class), any())).thenReturn(readerTask);
+
+		new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager)
+				.createNetworkFromCx(mock(InputStream.class));
+		verify(readerTask, Mockito.times(1)).run(any());
+	}
+
+	@Test
+	public void aNetworkThatCannotBeReadIsTheCallersError() {
+		// the reader fails as soon as it is created, or it ends without a network
+		when(networkReaderManager.getReader(any(InputStream.class), any()))
+				.thenThrow(new IllegalArgumentException("Failed to import file as CX"))
+				.thenReturn(mock(AbstractCyNetworkReader.class));
+		NdexNetworkResourceImpl impl = new NdexNetworkResourceImpl(client, appManager, networkManager, ciServiceManager, networkReaderManager);
+		for (int i = 0; i < 2; i++) {
+			try {
+				impl.createNetworkFromCx(mock(InputStream.class));
+				fail("expected a WebApplicationException");
+			} catch (WebApplicationException expected) {
+				verify(errorBuilder, Mockito.times(i + 1)).buildException(eq(Status.BAD_REQUEST), nullable(String.class),
+						eq(ErrorType.INVALID_PARAMETERS));
+			}
+		}
+		verify(networkManager, Mockito.never()).addNetwork(any());
+	}
+
 	/**
 	 * The endpoint waits for the task manager to report completion. The task manager may report from another
 	 * thread and may already be done before the endpoint starts waiting -- which is what made CI hang since

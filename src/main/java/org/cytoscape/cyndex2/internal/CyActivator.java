@@ -15,6 +15,7 @@ import java.util.Properties;
 import javax.swing.Icon;
 
 import org.cytoscape.application.CyApplicationConfiguration;
+import org.cytoscape.cyndex2.internal.util.PreviousVersionSettings;
 import org.cytoscape.application.CyApplicationManager;
 import org.cytoscape.application.swing.CyAction;
 import org.cytoscape.application.swing.CySwingApplication;
@@ -149,6 +150,7 @@ public class CyActivator extends AbstractCyActivator {
 		
 	    File configDir = config.getAppConfigurationDirectoryLocation(CyActivator.class); 
 	    configDir.mkdirs(); 
+	    PreviousVersionSettings.copyTo(configDir, currentBundle.getSymbolicName());
 		
 		// For loading network
 	    CxTaskFactoryManager tfManager = CxTaskFactoryManager.INSTANCE;

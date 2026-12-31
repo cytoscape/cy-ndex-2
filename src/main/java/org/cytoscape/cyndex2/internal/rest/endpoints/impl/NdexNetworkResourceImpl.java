@@ -59,6 +59,7 @@ import org.slf4j.LoggerFactory;
 import org.cytoscape.cyndex2.internal.util.NdexClients;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class NdexNetworkResourceImpl implements NdexNetworkResource {
 
@@ -428,25 +429,38 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 
 		// The caller chooses the CX version here, so let the platform negotiate a reader from the
 		// stream's own header rather than pinning a format: both CX1 and CX2 payloads are accepted.
-		CyNetworkReader negotiated = networkReaderManager.getReader(in, "network.cx");
+		CyNetworkReader negotiated;
+		try {
+			negotiated = networkReaderManager.getReader(in, "network.cx");
+		} catch (RuntimeException e) {
+			// CX Support parses CX1 as soon as the reader is created, so a broken document fails here
+			logger.error("Could not create a reader for the posted CX stream", e);
+			negotiated = null;
+		}
 		if (negotiated == null) {
 			throw errorBuilder.buildException(Status.BAD_REQUEST,
 					"Unable to read the posted stream as CX. Expected a CX1 or CX2 network document.",
 					ErrorType.INVALID_PARAMETERS);
 		}
 		AbstractCyNetworkReader reader = (AbstractCyNetworkReader) negotiated;
-		TaskIterator iter = new TaskIterator(reader);
 		reader.setRootNetworkList(new ListSingleSelection<String>());
-		iter.append(reader);
 
-		execute(iter);
+		final FinishStatus status = execute(new TaskIterator(reader));
+		final CyNetwork[] networks = reader.getNetworks();
+		if (networks == null || networks.length == 0) {
+			final Exception cause = status == null ? null : status.getException();
+			logger.error("Could not read the posted CX stream", cause);
+			throw errorBuilder.buildException(Status.BAD_REQUEST,
+					"Unable to read the posted CX network" + (cause == null ? "." : ": " + cause.getMessage()),
+					ErrorType.INVALID_PARAMETERS);
+		}
 
-		for (CyNetwork net : reader.getNetworks()) {
+		for (CyNetwork net : networks) {
 			networkManager.addNetwork(net);
 		}
-		reader.buildCyNetworkView(reader.getNetworks()[0]);
+		reader.buildCyNetworkView(networks[0]);
 
-		Long suid = reader.getNetworks()[0].getSUID();
+		Long suid = networks[0].getSUID();
 		final NdexBaseResponse response = new NdexBaseResponse(suid, "");
 		try {
 			return ciServiceManager.getCIResponseFactory().getCIResponse(response, CINdexBaseResponse.class);
@@ -460,7 +474,8 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 	/** How long to wait for a task to finish before giving up rather than holding the request thread. */
 	private static final long TASK_TIMEOUT_MINUTES = 5;
 
-	private void execute(TaskIterator iter) {
+	/** @return how the tasks finished, or null if they did not report it */
+	private FinishStatus execute(TaskIterator iter) {
 		DialogTaskManager tm = CyServiceModule.getService(DialogTaskManager.class);
 
 		// A latch, not wait()/notify(): the task manager runs the iterator on its own thread, so it can
@@ -468,6 +483,7 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 		// and the wait would then never return -- the request thread hangs for good. A latch that has
 		// already counted down lets await() return immediately, so the ordering stops mattering.
 		final CountDownLatch finished = new CountDownLatch(1);
+		final AtomicReference<FinishStatus> status = new AtomicReference<>();
 		Runnable runner = new Runnable() {
 			@Override
 			public void run() {
@@ -480,6 +496,7 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 
 					@Override
 					public void allFinished(FinishStatus finishStatus) {
+						status.set(finishStatus);
 						finished.countDown();
 					}
 				});
@@ -498,6 +515,7 @@ public class NdexNetworkResourceImpl implements NdexNetworkResource {
 		} catch (Exception e) {
 			logger.warn("invokeAndWait failed", e);
 		}
+		return status.get();
 	}
 
 }
