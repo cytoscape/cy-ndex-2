@@ -33,6 +33,8 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.UnsupportedEncodingException;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -61,8 +63,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonSerializationContext;
 import com.google.gson.JsonSerializer;
 import com.google.gson.reflect.TypeToken;
-import com.google.common.base.Charsets;
-import com.google.common.io.Files;
 
 /**
  *
@@ -171,7 +171,7 @@ public class ServerList extends AbstractListModel<Server> {
 		String json = gson.toJson(serverList);
 		
 		try {
-			Files.write(json, file, Charsets.UTF_8);
+			Files.write(file.toPath(), json.getBytes(StandardCharsets.UTF_8));
 		} catch (IOException ex) {
 			Logger.getLogger(ServerList.class.getName()).log(Level.WARNING, "Failed to write server list", ex);
 		}

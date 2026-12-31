@@ -2,9 +2,12 @@ package org.cytoscape.cyndex2.internal.rest.parameter;
 
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Required parameters for updading network(s) to NDEx.")
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class NDExBasicSaveParameters {
 
 	@Schema(description = "NDEx username", requiredMode = Schema.RequiredMode.REQUIRED, example = "username")

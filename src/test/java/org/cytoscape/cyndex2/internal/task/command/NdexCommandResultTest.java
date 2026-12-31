@@ -102,6 +102,15 @@ public class NdexCommandResultTest {
 
 		// and the same content is available as a JSONResult, which is what CyREST reads
 		assertEquals(task.getResults(String.class), task.getResults(JSONResult.class).getJSON());
+		assertTrue("CyREST only asks for the classes listed", task.getResultClasses().contains(JSONResult.class));
+	}
+
+	@Test
+	public void aCommandWithoutAResultStillReturnsJson() {
+		NDExCreateNetworkCommandTask task = new NDExCreateNetworkCommandTask(
+				resolverFor(signedInServer()), mock(CyApplicationManager.class), (params, isUpdate) -> null);
+		assertNull(task.getResults(String.class));
+		assertEquals("{}", task.getResults(JSONResult.class).getJSON());
 	}
 
 	@Test

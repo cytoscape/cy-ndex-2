@@ -33,6 +33,8 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -50,8 +52,6 @@ import org.cytoscape.cyndex2.internal.CyServiceModule;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.google.common.base.Charsets;
-import com.google.common.io.Files;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 
@@ -212,7 +212,7 @@ public class ServerManager {
 		String json = gson.toJson(serverKey);
 		File serverFile = new File(filePath);
 		try {
-			Files.asCharSink( serverFile, Charsets.UTF_8).write(json);
+			Files.write(serverFile.toPath(), json.getBytes(StandardCharsets.UTF_8));
 		} catch (IOException ex) {
 			Logger.getLogger(ServerManager.class.getName()).log(Level.WARNING, "Failed to save selected server key", ex);
 		}

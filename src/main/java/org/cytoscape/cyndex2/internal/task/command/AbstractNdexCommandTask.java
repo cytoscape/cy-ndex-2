@@ -1,5 +1,8 @@
 package org.cytoscape.cyndex2.internal.task.command;
 
+import java.util.Arrays;
+import java.util.List;
+
 import org.cytoscape.work.AbstractTask;
 import org.cytoscape.work.ObservableTask;
 import org.cytoscape.work.Task;
@@ -53,18 +56,22 @@ public abstract class AbstractNdexCommandTask extends AbstractTask implements Ob
 		}
 	}
 
+	/** CyREST only asks for JSON when {@link JSONResult} is listed here. */
+	@Override
+	public List<Class<?>> getResultClasses() {
+		return Arrays.asList(String.class, JSONResult.class);
+	}
+
 	@Override
 	@SuppressWarnings("unchecked")
 	public <R> R getResults(Class<? extends R> type) {
-		if (result == null) {
-			return null;
-		}
-		if (String.class.equals(type)) {
-			return (R) result.toString();
-		}
 		if (JSONResult.class.equals(type)) {
-			final JSONResult json = () -> result.toString();
+			// Never null: CyREST does not check, and a cancelled command has no result.
+			final JSONResult json = () -> result == null ? "{}" : result.toString();
 			return (R) json;
+		}
+		if (result != null && String.class.equals(type)) {
+			return (R) result.toString();
 		}
 		return null;
 	}
